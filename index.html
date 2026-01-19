@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RSVP Speed Reader</title>
+  <style>
+    :root{
+      --bg: #0b0c10;
+      --fg: #e6e6e6;
+      --muted: #a6a6a6;
+      --line: #20232a;
+      --accent: #7aa2f7;
+    }
+    *{ box-sizing: border-box; }
+    html, body{ height: 100%; }
+    body{
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .wrap{
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .panel{
+      width: min(900px, 92vw);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(255,255,255,0.02);
+      overflow: hidden;
+    }
+
+    .topbar{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .title{
+      font-size: 14px;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      user-select: none;
+    }
+    .hint{
+      font-size: 12px;
+      color: var(--muted);
+      user-select: none;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .editor{
+      padding: 16px;
+    }
+    textarea{
+      width: 100%;
+      height: min(52vh, 420px);
+      resize: vertical;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.03);
+      color: var(--fg);
+      padding: 14px;
+      font-size: 14px;
+      line-height: 1.5;
+      outline: none;
+    }
+    textarea:focus{ border-color: rgba(122,162,247,0.5); }
+
+    .controls{
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 14px 16px 16px 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    button{
+      appearance: none;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.03);
+      color: var(--fg);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover{ border-color: rgba(122,162,247,0.5); }
+    button.primary{
+      border-color: rgba(122,162,247,0.7);
+      background: rgba(122,162,247,0.12);
+    }
+    button:disabled{
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .group{
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.02);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    label{
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    input[type="range"]{ width: 190px; }
+    input[type="checkbox"]{ transform: translateY(1px); }
+
+    /* Reader view */
+    .reader{
+      display: none;
+      padding: 0;
+      height: min(70vh, 520px);
+    }
+    .stage{
+      height: min(70vh, 520px);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+    .stage-top{
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .wordbox{
+      display: grid;
+      place-items: center;
+      padding: 18px;
+    }
+    .word{
+      font-size: clamp(34px, 6vw, 64px);
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      line-height: 1.05;
+      text-align: center;
+      user-select: none;
+      padding: 10px 14px;
+      border-radius: 14px;
+    }
+
+    .stage-bottom{
+      padding: 12px 16px 16px 16px;
+      border-top: 1px solid var(--line);
+    }
+    .progress{
+      height: 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.02);
+      overflow: hidden;
+    }
+    .bar{
+      height: 100%;
+      width: 0%;
+      background: rgba(122,162,247,0.55);
+    }
+    .meta{
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .kbd{
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-bottom-width: 2px;
+      border-radius: 7px;
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.02);
+    }
+
+    .hidden{ display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <div class="topbar">
+        <div class="title">RSVP Speed Reader</div>
+        <div class="hint">
+          <span class="kbd">Space</span> play/pause · <span class="kbd">Esc</span> editor
+        </div>
+      </div>
+
+      <!-- Editor view -->
+      <div id="editorView" class="editor">
+        <textarea id="textInput" spellcheck="false" placeholder="Paste or type text here.
+
+Tip: Separate paragraphs with blank lines.
+Then press Confirm."></textarea>
+
+        <div class="controls">
+          <button id="confirmBtn" class="primary">Confirm</button>
+          <button id="clearBtn">Clear</button>
+
+          <div class="group" title="Words per minute">
+            <div>Speed</div>
+            <input id="wpm" type="range" min="60" max="1200" step="10" value="300" />
+            <div><span id="wpmVal">300</span> WPM</div>
+          </div>
+
+          <div class="group">
+            <label title="Pause automatically at the end of each paragraph">
+              <input id="pausePara" type="checkbox" checked />
+              Pause per paragraph
+            </label>
+          </div>
+
+          <div class="group">
+            <label title="Highlight the centre of the word to help focus">
+              <input id="highlight" type="checkbox" checked />
+              Highlight centre
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reader view -->
+      <div id="readerView" class="reader">
+        <div class="stage">
+          <div class="stage-top">
+            <div>
+              <span id="stateText">Paused</span> ·
+              <span id="posText">0 / 0</span>
+            </div>
+            <div>
+              <button id="playPauseBtn" class="primary">Play</button>
+              <button id="restartBtn">Restart</button>
+              <button id="backBtn">Back</button>
+            </div>
+          </div>
+
+          <div class="wordbox">
+            <div id="word" class="word"></div>
+          </div>
+
+          <div class="stage-bottom">
+            <div class="progress"><div id="bar" class="bar"></div></div>
+            <div class="meta">
+              <div>Remaining: <span id="remainingText">0</span> words</div>
+              <div>Elapsed: <span id="elapsedText">0:00</span></div>
+              <div>Speed: <span id="speedText">300</span> WPM</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+    function formatTime(sec){
+      sec = Math.max(0, Math.floor(sec));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m + ":" + String(s).padStart(2, "0");
+    }
+
+    // Highlight the "optimal recognition point" roughly at centre.
+    function highlightCentre(word){
+      if (!word) return "";
+      const clean = word;
+      const i = Math.floor((clean.length - 1) * 0.4); // slightly left of centre feels better
+      const a = clean.slice(0, i);
+      const b = clean.slice(i, i + 1);
+      const c = clean.slice(i + 1);
+      return `${escapeHtml(a)}<span style="color: var(--accent)">${escapeHtml(b)}</span>${escapeHtml(c)}`;
+    }
+
+    function escapeHtml(str){
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    // ---------- Parsing ----------
+    // We keep paragraph boundaries so we can auto-pause.
+    // Token format: { word: "hello", isBreak: false } or { isBreak: true }
+    function parseTextToTokens(text){
+      const paragraphs = text
+        .replaceAll("\r\n", "\n")
+        .split(/\n\s*\n/g) // blank line separates paragraphs
+        .map(p => p.trim())
+        .filter(Boolean);
+
+      const tokens = [];
+      for (let pi = 0; pi < paragraphs.length; pi++){
+        const p = paragraphs[pi];
+
+        // Split into words; keep simple punctuation attached (minimalistic).
+        const words = p
+          .split(/\s+/g)
+          .map(w => w.trim())
+          .filter(Boolean);
+
+        for (const w of words){
+          tokens.push({ word: w, isBreak: false });
+        }
+
+        if (pi !== paragraphs.length - 1){
+          tokens.push({ isBreak: true });
+        }
+      }
+      return tokens;
+    }
+
+    // ---------- State ----------
+    const editorView = document.getElementById("editorView");
+    const readerView = document.getElementById("readerView");
+
+    const textInput = document.getElementById("textInput");
+    const confirmBtn = document.getElementById("confirmBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    const wpm = document.getElementById("wpm");
+    const wpmVal = document.getElementById("wpmVal");
+    const pausePara = document.getElementById("pausePara");
+    const highlight = document.getElementById("highlight");
+
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const backBtn = document.getElementById("backBtn");
+
+    const wordEl = document.getElementById("word");
+    const barEl = document.getElementById("bar");
+    const stateText = document.getElementById("stateText");
+    const posText = document.getElementById("posText");
+    const remainingText = document.getElementById("remainingText");
+    const elapsedText = document.getElementById("elapsedText");
+    const speedText = document.getElementById("speedText");
+
+    let tokens = [];
+    let idx = 0; // index in tokens
+    let playing = false;
+
+    let timer = null;
+    let startEpoch = null; // ms when started (excluding pauses)
+    let elapsedBeforePause = 0; // ms
+
+    function wordsOnlyCount(){
+      return tokens.reduce((acc, t) => acc + (t.isBreak ? 0 : 1), 0);
+    }
+
+    function wordsReadCount(){
+      let c = 0;
+      for (let i = 0; i < idx; i++){
+        if (!tokens[i].isBreak) c++;
+      }
+      return c;
+    }
+
+    function msPerWord(){
+      // wpm => ms per word
+      const w = Number(wpm.value);
+      return 60000 / clamp(w, 1, 5000);
+    }
+
+    // Detect punctuation and return pause multiplier
+    function getPauseMultiplier(word){
+      if (!word) return 1;
+      const lastChar = word.trim().slice(-1);
+      
+      // Longer pauses for sentence-ending punctuation
+      if (lastChar === '.' || lastChar === '!' || lastChar === '?' || lastChar === ':' || lastChar === ';'){
+        return 2.5; // 2.5x normal word time
+      }
+      // Medium pause for commas and other breaks
+      if (lastChar === ',' || lastChar === '—' || lastChar === '–' || lastChar === '-'){
+        return 1.8; // 1.8x normal word time
+      }
+      // Slight pause for other punctuation
+      if (/[)\]}>"'`]$/.test(lastChar)){
+        return 1.3; // 1.3x normal word time
+      }
+      return 1; // Normal speed
+    }
+
+    function updateSpeedUI(){
+      wpmVal.textContent = wpm.value;
+      speedText.textContent = wpm.value;
+      if (playing){
+        // Restart interval with new speed.
+        stopTimerOnly();
+        startTimerOnly();
+      }
+    }
+
+    function updateReaderUI(){
+      const totalWords = wordsOnlyCount();
+      const readWords = wordsReadCount();
+      const remaining = Math.max(0, totalWords - readWords);
+
+      posText.textContent = `${readWords} / ${totalWords}`;
+      remainingText.textContent = String(remaining);
+
+      const progress = totalWords ? (readWords / totalWords) : 0;
+      barEl.style.width = (progress * 100).toFixed(2) + "%";
+
+      // Elapsed
+      const elapsedMs = elapsedBeforePause + (playing && startEpoch ? (Date.now() - startEpoch) : 0);
+      elapsedText.textContent = formatTime(elapsedMs / 1000);
+    }
+
+    function setStateText(){
+      stateText.textContent = playing ? "Playing" : "Paused";
+      playPauseBtn.textContent = playing ? "Pause" : "Play";
+    }
+
+    function showToken(i){
+      const t = tokens[i];
+      if (!t){
+        wordEl.textContent = "";
+        return;
+      }
+
+      if (t.isBreak){
+        wordEl.innerHTML = `<span style="color: var(--muted); font-weight: 600;">¶</span>`;
+      } else {
+        if (highlight.checked){
+          wordEl.innerHTML = highlightCentre(t.word);
+        } else {
+          wordEl.textContent = t.word;
+        }
+      }
+    }
+
+    function step(){
+      if (!tokens.length){
+        pause();
+        return;
+      }
+
+      // If we're at the end, stop.
+      if (idx >= tokens.length){
+        pause();
+        return;
+      }
+
+      const t = tokens[idx];
+
+      // Paragraph break handling
+      if (t.isBreak){
+        showToken(idx);
+
+        idx++;
+
+        if (pausePara.checked){
+          pause();
+          updateReaderUI();
+          return;
+        }
+
+        // If not pausing, just continue quickly to next word:
+        // we show ¶ for one beat (same as a word).
+        updateReaderUI();
+        scheduleNextStep(1);
+        return;
+      }
+
+      showToken(idx);
+      const currentWord = t.word;
+      idx++;
+      updateReaderUI();
+
+      if (idx >= tokens.length){
+        pause();
+        return;
+      }
+
+      // Calculate delay based on punctuation
+      const multiplier = getPauseMultiplier(currentWord);
+      scheduleNextStep(multiplier);
+    }
+
+    function scheduleNextStep(multiplier = 1){
+      if (!playing) return;
+      const delay = Math.max(10, Math.floor(msPerWord() * multiplier));
+      timer = setTimeout(step, delay);
+    }
+
+    function startTimerOnly(){
+      // Start the first step
+      step();
+    }
+
+    function stopTimerOnly(){
+      if (timer){
+        clearTimeout(timer);
+        timer = null;
+      }
+    }
+
+    function play(){
+      if (!tokens.length) return;
+
+      if (idx >= tokens.length){
+        idx = 0;
+      }
+
+      if (!playing){
+        playing = true;
+        startEpoch = Date.now();
+        startTimerOnly();
+        setStateText();
+      }
+    }
+
+    function pause(){
+      if (playing){
+        playing = false;
+        stopTimerOnly();
+        if (startEpoch){
+          elapsedBeforePause += Date.now() - startEpoch;
+        }
+        startEpoch = null;
+        setStateText();
+      }
+    }
+
+    function togglePlayPause(){
+      if (playing) pause();
+      else play();
+    }
+
+    function restart(){
+      pause();
+      idx = 0;
+      elapsedBeforePause = 0;
+      startEpoch = null;
+      showToken(idx);
+      updateReaderUI();
+    }
+
+    function goToReader(){
+      editorView.classList.add("hidden");
+      readerView.style.display = "block";
+      readerView.classList.remove("hidden");
+
+      // Initialise
+      idx = 0;
+      elapsedBeforePause = 0;
+      startEpoch = null;
+      playing = false;
+      setStateText();
+      showToken(idx);
+      updateReaderUI();
+    }
+
+    function goToEditor(){
+      pause();
+      readerView.classList.add("hidden");
+      readerView.style.display = "none";
+      editorView.classList.remove("hidden");
+      // Keep text in place; user asked "Esc to go back to text input"
+      textInput.focus();
+    }
+
+    // ---------- Events ----------
+    wpm.addEventListener("input", updateSpeedUI);
+
+    confirmBtn.addEventListener("click", () => {
+      const raw = textInput.value.trim();
+      tokens = parseTextToTokens(raw);
+
+      if (!tokens.length){
+        alert("Please enter some text first.");
+        return;
+      }
+
+      goToReader();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      textInput.value = "";
+      textInput.focus();
+    });
+
+    playPauseBtn.addEventListener("click", togglePlayPause);
+    restartBtn.addEventListener("click", restart);
+    backBtn.addEventListener("click", goToEditor);
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      // Avoid stealing space when typing in textarea
+      const active = document.activeElement;
+      const inEditor = !editorView.classList.contains("hidden");
+
+      if (e.key === "Escape"){
+        e.preventDefault();
+        goToEditor();
+        return;
+      }
+
+      if (e.key === " "){
+        if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")){
+          return;
+        }
+        // Only toggle when in reader view
+        if (!inEditor){
+          e.preventDefault();
+          togglePlayPause();
+        }
+      }
+    });
+
+    // Keep elapsed ticking even while paused/playing (for UI freshness)
+    setInterval(() => updateReaderUI(), 250);
+
+    // Defaults
+    updateSpeedUI();
+    textInput.focus();
+  </script>
+</body>
+</html>
